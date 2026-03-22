@@ -62,6 +62,11 @@ async function handleMessage(event) {
       // Ask Claude to read the receipt
       const result = await readReceiptWithClaude(base64Image);
 
+      if (result === null) {
+        // Not a receipt, do nothing
+        return;
+      }
+
       // Push reply (since replyToken is used up)
       await pushMessage(source.groupId || source.userId || source.roomId, result);
 
@@ -123,9 +128,12 @@ async function readReceiptWithClaude(base64Image) {
           },
           {
             type: 'text',
-            text: `この画像にあるレシート・領収書の金額を読み取ってください。
+            text: `この画像を確認してください。
 
-以下のフォーマットで返答してください：
+まず、これはレシート・領収書・請求書の画像ですか？
+レシート・領収書でない場合は「SKIP」とだけ返してください。
+
+レシート・領収書の場合は以下のフォーマットで返答してください：
 
 【読み取り結果】
 レシート①: ¥XXXX（店名があれば記載）
@@ -138,14 +146,18 @@ async function readReceiptWithClaude(base64Image) {
 注意：
 - 合計金額（税込）を優先して読み取る
 - 複数のレシートがあれば全て読み取る
-- 読み取れない場合は「読み取り不可」と記載`
+- 金額が読み取れない場合は「読み取り不可」と記載`
           }
         ]
       }
     ]
   });
 
-  return response.content[0].text;
+  const text = response.content[0].text.trim();
+  if (text === 'SKIP' || text.startsWith('SKIP')) {
+    return null; // Not a receipt, skip
+  }
+  return text;
 }
 
 async function replyMessage(replyToken, messages) {
