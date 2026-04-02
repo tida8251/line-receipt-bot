@@ -11,7 +11,6 @@ const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 
 const anthropic = new Anthropic({ apiKey: ANTHROPIC_API_KEY });
 
-// Signature verification middleware
 app.use('/webhook', (req, res, next) => {
   const chunks = [];
   req.on('data', chunk => chunks.push(chunk));
@@ -50,24 +49,19 @@ async function handleMessage(event) {
 
   try {
     if (message.type === 'image') {
-      // Send "reading..." reply first
       await replyMessage(replyToken, [
-        { type: 'text', text: '📷 レシートを読み取り中...' }
+        { type: 'text', text: '📷 明細を読み取り中...' }
       ]);
 
-      // Download image from LINE
       const imageBuffer = await downloadLineImage(message.id);
       const base64Image = imageBuffer.toString('base64');
 
-      // Ask Claude to read the receipt
       const result = await readReceiptWithClaude(base64Image);
 
       if (result === null) {
-        // Not a receipt, do nothing
         return;
       }
 
-      // Push reply (since replyToken is used up)
       await pushMessage(source.groupId || source.userId || source.roomId, result);
 
     } else if (message.type === 'text') {
@@ -75,13 +69,13 @@ async function handleMessage(event) {
 
       if (text === '合計' || text === '集計') {
         await replyMessage(replyToken, [
-          { type: 'text', text: '💡 レシートの画像を送ってください！\n自動で金額を読み取って合計します。' }
+          { type: 'text', text: '💡 レシートや明細の画像を送ってください！\n自動で金額を読み取って合計します。' }
         ]);
       } else if (text === 'ヘルプ' || text === 'help') {
         await replyMessage(replyToken, [
           {
             type: 'text',
-            text: '🧾 領収書BOT の使い方\n\n📷 レシート画像を送る\n→ 金額を自動で読み取ります\n\n複数枚のレシートが写っていてもOK！\nまとめて合計を計算します。'
+            text: '🧾 領収書BOT の使い方\n\n📷 以下の画像を送るだけ！\n・レシート・領収書\n・振込明細・送金履歴\n・オンライン注文確認\n・銀行・決済アプリの明細\n・請求書\n\n複数枚が写っていてもOK！\nまとめて合計を計算します。'
           }
         ]);
       }
@@ -128,25 +122,7 @@ async function readReceiptWithClaude(base64Image) {
           },
           {
             type: 'text',
-            text: `この画像を確認してください。
-
-まず、これはレシート・領収書・請求書の画像ですか？
-レシート・領収書でない場合は「SKIP」とだけ返してください。
-
-レシート・領収書の場合は以下のフォーマットで返答してください：
-
-【読み取り結果】
-レシート①: ¥XXXX（店名があれば記載）
-レシート②: ¥XXXX（店名があれば記載）
-...
-
-━━━━━━━━━
-合計: ¥XXXX（X件）
-
-注意：
-- 合計金額（税込）を優先して読み取る
-- 複数のレシートがあれば全て読み取る
-- 金額が読み取れない場合は「読み取り不可」と記載`
+            text: 'この画像を確認してください。\n\n以下のいずれかに該当する画像ですか？\n- レシート・領収書\n- 振込明細・送金履歴\n- オンライン注文確認・購入明細\n- 銀行・決済アプリの支払い履歴\n- 請求書・インボイス\n\n上記に該当しない場合（料理写真・風景写真・人物写真など）は「SKIP」とだけ返してください。\n\n該当する場合は以下のフォーマットで返答してください：\n\n【読み取り結果】\n明細①: ¥XXXX（内容・店名・振込先などがあれば記載）\n明細②: ¥XXXX（内容・店名・振込先などがあれば記載）\n...\n\n━━━━━━━━━\n合計: ¥XXXX（X件）\n\n注意：\n- 支払い金額・振込金額・合計金額を優先して読み取る\n- 複数の明細がある場合は全て読み取る\n- 手数料は別途記載する\n- 金額が読み取れない場合は「読み取り不可」と記載'
           }
         ]
       }
@@ -155,7 +131,7 @@ async function readReceiptWithClaude(base64Image) {
 
   const text = response.content[0].text.trim();
   if (text === 'SKIP' || text.startsWith('SKIP')) {
-    return null; // Not a receipt, skip
+    return null;
   }
   return text;
 }
